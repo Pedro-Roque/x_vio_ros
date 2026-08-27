@@ -16,43 +16,14 @@
 
 #include <x_vio_ros/node.h>
 
-#include <ros/ros.h>
-#include <dynamic_reconfigure/server.h>
+#include <rclcpp/rclcpp.hpp>
 
- /** Run (multithreaded) XIO within a ROS node
- */
+/** Run (multithreaded) XVIO within a ROS node */
 int main(int argc, char** argv)
 {
-  // Initialize ROS node
-  ros::init(argc, argv, "x_vio");
-
-  // Start node
-  ros::NodeHandle nh("x_vio");
-  
-  // Set up xVIO within this node
-  x::Node vio_node(nh);
-
-  // Set up visual thread
-  #ifdef DUAL_THREAD
-  boost::thread visual_thread = boost::thread(boost::bind(&x::Node::processVision, &vio_node));
-  #endif
-
-  // Set up dynamic reconfigure
-  dynamic_reconfigure::Server<x_vio::xvioConfig> srv; 
-  dynamic_reconfigure::Server<x_vio::xvioConfig>::CallbackType f;
-  f = boost::bind(&x::Node::reconfigure, &vio_node, _1, _2);
-  srv.setCallback(f);
-
-  // Cycle callbacks
-  ros::spin();
-
-  // Terminate visual thread
-  #ifdef DUAL_THREAD
-  // Interrupt callback thread, otherwise node closing will hang, since join
-  // waits for the thread to finish its work.
-  visual_thread.interrupt();
-  visual_thread.join();
-  #endif
-
+  rclcpp::init(argc, argv);
+  auto vio_node = std::make_shared<x::Node>();
+  rclcpp::spin(vio_node);
+  rclcpp::shutdown();
   return 0;
 }

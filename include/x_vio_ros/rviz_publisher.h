@@ -19,8 +19,8 @@
 
 #include "x/vio/types.h"
 
-#include <ros/ros.h>
-#include <visualization_msgs/Marker.h>
+#include <rclcpp/rclcpp.hpp>
+#include <visualization_msgs/msg/marker.hpp>
 
 #define OPP_LIFETIME 1
 #define OPP_SCALE 0.02
@@ -28,17 +28,17 @@
 
 class rvizPublisher {
  public:
-  rvizPublisher()
-      : n(),
+  explicit rvizPublisher(rclcpp::Node* node)
+      : node_(node),
         trail_counter(0) {}
 
   void setUpPublishers(const int n_poses_max, const int n_slam_features_max) {
-    marker_opp_in_ =
-      n.advertise<visualization_msgs::Marker>("opportunistic_inliers", n_poses_max);
+    marker_opp_in_pub_ =
+      node_->create_publisher<visualization_msgs::msg::Marker>("opportunistic_inliers", n_poses_max);
     marker_opp_out_pub_ =
-      n.advertise<visualization_msgs::Marker>("opportunistic_outliers", n_poses_max);
-    marker_per_pub_
-      = n.advertise<visualization_msgs::Marker>("persistent_features", n_slam_features_max);
+      node_->create_publisher<visualization_msgs::msg::Marker>("opportunistic_outliers", n_poses_max);
+    marker_per_pub_ =
+      node_->create_publisher<visualization_msgs::msg::Marker>("persistent_features", n_slam_features_max);
   }
 
   void publishMsckfFeatures(const x::Vector3dArray& inliers,
@@ -74,14 +74,14 @@ class rvizPublisher {
                         const int outlier)
   {
     // Visual marker initialization
-    visualization_msgs::Marker point;
+    visualization_msgs::msg::Marker point;
     point.header.frame_id = "world";
-    point.header.stamp    = ros::Time::now();
+    point.header.stamp    = node_->now();
     point.ns = "msckf_features";
     point.id              = trail_counter;
-    point.type            = visualization_msgs::Marker::CUBE;
-    point.action          = visualization_msgs::Marker::ADD;
-    point.lifetime        = ros::Duration(OPP_LIFETIME);
+    point.type            = visualization_msgs::msg::Marker::CUBE;
+    point.action          = visualization_msgs::msg::Marker::ADD;
+    point.lifetime        = rclcpp::Duration::from_seconds(OPP_LIFETIME);
     point.scale.x         = OPP_SCALE;
     point.scale.y         = OPP_SCALE;
     point.scale.z         = OPP_SCALE;
@@ -101,7 +101,7 @@ class rvizPublisher {
       point.color.b = 0.0;
       point.color.a = 1.0;
 
-      marker_opp_out_pub_.publish(point);
+      marker_opp_out_pub_->publish(point);
     }
     else
     {
@@ -111,7 +111,7 @@ class rvizPublisher {
       point.color.b = 45.0 / 255.0;
       point.color.a = 1.0f;
 
-      marker_opp_in_.publish(point);
+      marker_opp_in_pub_->publish(point);
     }
 
     trail_counter++;
@@ -120,11 +120,12 @@ class rvizPublisher {
   // Delete all persistent features printed in rviz
   void deleteAllPersistentFeatures()
   {
-    visualization_msgs::Marker del_msg;
+    visualization_msgs::msg::Marker del_msg;
     del_msg.header.frame_id = "world";
-    del_msg.action = 3; // DELETEALL
+    del_msg.header.stamp = node_->now();
+    del_msg.action = visualization_msgs::msg::Marker::DELETEALL;
 
-    marker_per_pub_.publish(del_msg);
+    marker_per_pub_->publish(del_msg);
   }
 
   void publishPersistentFeature(double const x,
@@ -132,15 +133,15 @@ class rvizPublisher {
                                 double const z,
                                 double const id)
   {
-    visualization_msgs::Marker point;
+    visualization_msgs::msg::Marker point;
 
     point.header.frame_id = "world";
-    point.header.stamp = ros::Time::now();
-    point.action = visualization_msgs::Marker::ADD;
-    point.lifetime = ros::Duration();
+    point.header.stamp = node_->now();
+    point.action = visualization_msgs::msg::Marker::ADD;
+    point.lifetime = rclcpp::Duration(0, 0);
     point.ns = "slam_features";
-    point.id = id;
-    point.type = visualization_msgs::Marker::CUBE;
+    point.id = static_cast<int>(id);
+    point.type = visualization_msgs::msg::Marker::CUBE;
 
     point.scale.x = PER_SCALE;
     point.scale.y = PER_SCALE;
@@ -160,17 +161,17 @@ class rvizPublisher {
     point.pose.orientation.z = 0.0;
     point.pose.orientation.w = 1.0;
 
-    marker_per_pub_.publish(point);
+    marker_per_pub_->publish(point);
   }
 
  private:
-  ros::NodeHandle n;
-  ros::Publisher marker_opp_in_;
-  ros::Publisher marker_opp_out_pub_;
-  ros::Publisher marker_per_pub_;
+  rclcpp::Node* node_;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_opp_in_pub_;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_opp_out_pub_;
+  rclcpp::Publisher<visualization_msgs::msg::Marker>::SharedPtr marker_per_pub_;
 
   unsigned int trail_counter;
 
-};  // End of class SubscribeAndPublish
+};  // End of class rvizPublisher
 
 #endif

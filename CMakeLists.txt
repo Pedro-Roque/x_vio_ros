@@ -11,8 +11,9 @@ set(UNIT_TESTS false) # Set true to enable unit tests
 
 ################################################################################ 
 
-cmake_minimum_required(VERSION 2.8.3)
+cmake_minimum_required(VERSION 3.5.0)
 project(x_vio_ros)
+
 set (CMAKE_BUILD_TYPE Release)
 
 # Set definitions
@@ -42,80 +43,63 @@ if(NOT ${OpenCV_FOUND})
   endif()
 endif()
 
-find_package(catkin REQUIRED COMPONENTS
-  x 
-  cv_bridge
-  image_geometry
-  dynamic_reconfigure
-  image_transport
-  roscpp
-  tf
-  message_generation
-  sensor_msgs
-  std_msgs
-)
+# find X
+find_package(x REQUIRED)
 
-# Set build flags, depending on the architecture
-set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -std=c++11 -Wall")
+# find ros deps
+find_package(rclcpp REQUIRED)
+find_package(cv_bridge REQUIRED)
+find_package(image_geometry REQUIRED)
+find_package(image_transport REQUIRED)
+find_package(visualization_msgs REQUIRED)
+find_package(tf2_ros REQUIRED)
+find_package(sensor_msgs REQUIRED)
+find_package(std_msgs REQUIRED)
 
-if (CMAKE_BUILD_TYPE MATCHES Debug)
-  set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -g -O0")
-endif()
+include_directories(include ${OpenCV_INCLUDE_DIRS})
 
-if (CMAKE_BUILD_TYPE MATCHES Release)
-  set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -O3")
-  if(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch64") # tested on Jetson TX2
-    set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=armv8-a+crypto -mcpu=cortex-a57+crypto -flto -ffast-math -fvect-cost-model=unlimited")
-  #elseif(CMAKE_SYSTEM_PROCESSOR STREQUAL "aarch32") # uncomment with correct check for Snapdragon Flight Pro
-  #  set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=armv7-a -mfpu=neon-vfpv4 -mfloat-abi=softfp -flto -ffast-math -fvect-cost-model=unlimited")
-  endif()
-
-  if (${PROFILING} MATCHES false)
-    set (CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -funsafe-loop-optimizations -fsee -funroll-loops -fno-math-errno -funsafe-math-optimizations -ffinite-math-only -fno-signed-zeros")
-  endif()
-endif()
-
-# Configure this package
-generate_dynamic_reconfigure_options(
-  cfg/xvio.cfg
-)
-
-catkin_package(
-  INCLUDE_DIRS include
-  CATKIN_DEPENDS dynamic_reconfigure
-)
-
-include_directories (
-  include
-  ${OpenCV_INCLUDE_DIRS}
-  ${catkin_INCLUDE_DIRS}
-)
-
-# ROS node executable
-#####################
 set (SOURCE
   src/x_vio_ros/node.cpp
   src/x_vio_ros/main.cpp
 )
 
-add_executable (x_vio_ros ${SOURCE})
-
-# Make sure configure headers are built before any node using them
-add_dependencies(x_vio_ros ${PROJECT_NAME}_gencfg)
-
-# Additional libraries to link against
+add_executable(x_vio_ros ${SOURCE})
 target_link_libraries(x_vio_ros
+  rclcpp::rclcpp
+  x::x
+  ${std_msgs_TARGETS}
+  ${sensor_msgs_TARGETS}
+  ${cv_bridge_TARGETS}
+  ${tf2_ros_TARGETS}
+  ${visualization_msgs_TARGETS}
+  ${image_geometry_TARGETS}
+  ${image_transport_TARGETS}
   ${OpenCV_LIBRARIES}
-  ${catkin_LIBRARIES}
 )
 
-# Testing
-#########
-if(CATKIN_ENABLE_TESTING)
-  find_package(rostest REQUIRED)
-  add_rostest_gtest(utest_node test/test_vio.test test/utest.cpp)
-  target_link_libraries(utest_node
-    ${OpenCV_LIBRARIES}
-    ${catkin_LIBRARIES}
-    ${rostest_LIBRARIES})
+install(TARGETS x_vio_ros DESTINATION lib/${PROJECT_NAME})
+
+install(DIRECTORY include/
+  DESTINATION include
+)
+
+install(DIRECTORY config/
+  DESTINATION share/${PROJECT_NAME}/config
+)
+
+install(DIRECTORY launch/
+  DESTINATION share/${PROJECT_NAME}/launch
+)
+
+install(DIRECTORY
+  DESTINATION share/${PROJECT_NAME}/debug
+)
+
+if(BUILD_TESTING)
+  find_package(ament_lint_auto REQUIRED)
+  set(ament_cmake_copyright_FOUND TRUE)
+  set(ament_cmake_cpplint_FOUND TRUE)
+  ament_lint_auto_find_test_dependencies()
 endif()
+
+ament_package()
